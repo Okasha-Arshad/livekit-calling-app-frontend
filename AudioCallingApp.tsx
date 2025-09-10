@@ -18,7 +18,7 @@ import {
 import { Track } from 'livekit-client';
 
 // Your backend URL where you generate JWT tokens
-const BACKEND_URL = 'http://192.168.1.9:3000'; // Replace with your actual backend URL
+const BACKEND_URL = 'http://192.168.1.28:3000'; // Replace with your actual backend URL
 const LIVEKIT_URL = 'wss://qluworld-sample-wb8oiabf.livekit.cloud'; // Replace with your LiveKit server URL
 
 interface AudioCallInterfaceProps {
