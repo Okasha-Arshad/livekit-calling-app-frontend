@@ -88,14 +88,13 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   useEffect(() => {
     const handleAppStateChange = (nextAppState: string) => {
-      if ((nextAppState === 'background' || nextAppState === 'inactive') && sessionId > 0) {
+      if (nextAppState === 'background' && sessionId > 0) {
         deleteSession(sessionId);
       }
     };
     const subscription = AppState.addEventListener('change', handleAppStateChange);
     return () => {
       subscription?.remove();
-      if (sessionId > 0) deleteSession(sessionId);
     };
   }, [sessionId]);
 

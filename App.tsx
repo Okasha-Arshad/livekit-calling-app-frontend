@@ -1,9 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaView, StatusBar, StyleSheet, Text, View, Animated, Easing, ActivityIndicator, Dimensions } from 'react-native';
 import AudioCallingScreen from './AudioCallingApp';
 import { SessionProvider, useSession } from './SessionContext';
+import { NotificationProvider, useNotifications } from './NotificationService';
+import Toast from './Toast';
 
 const Tab = createBottomTabNavigator();
 const { width } = Dimensions.get('window');
@@ -65,6 +67,7 @@ const HomeTab: React.FC = () => {
   const rotation = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const { sessionId, username, loading } = useSession();
+  const { isConnectedToLobby } = useNotifications();
 
   // Animation effects
   useEffect(() => {
@@ -143,71 +146,131 @@ const RoomsTab: React.FC = () => {
   return <AudioCallingScreen />;
 };
 
+// AppContent component that includes notifications
+const AppContent: React.FC = () => {
+  const { sessionId, username, loading } = useSession();
+  const { newSessionNotification, clearNotification } = useNotifications();
+  const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'info' | 'warning' | 'error'>('success');
+
+  // Handle new session notifications
+  useEffect(() => {
+          if (newSessionNotification) {
+        if (newSessionNotification.type === 'new_session') {
+          setToastMessage(`${newSessionNotification.data.username} just joined the app!`);
+          setToastType('success');
+          setShowToast(true);
+        } else if (newSessionNotification.type === 'session_deleted') {
+          setToastMessage(`${newSessionNotification.data.username} left the app`);
+          setToastType('warning');
+          setShowToast(true);
+        }
+      }
+  }, [newSessionNotification]);
+
+  const handleCloseToast = () => {
+    setShowToast(false);
+    clearNotification();
+  };
+
+  return (
+    <>
+      <NavigationContainer>
+        <Tab.Navigator
+          screenOptions={({ route }) => ({
+            tabBarIcon: ({ color, size, focused }) => (
+              <TabIcon 
+                name={route.name} 
+                color={color} 
+                size={size} 
+                focused={focused}
+              />
+            ),
+            tabBarActiveTintColor: '#667eea',
+            tabBarInactiveTintColor: '#9ca3af',
+            tabBarStyle: {
+              backgroundColor: 'rgba(255, 255, 255, 0.95)',
+              borderTopWidth: 0,
+              paddingBottom: 8,
+              paddingTop: 8,
+              height: 70,
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: -4 },
+              shadowOpacity: 0.15,
+              shadowRadius: 12,
+              elevation: 12,
+              borderTopLeftRadius: 20,
+              borderTopRightRadius: 20,
+              position: 'absolute',
+              bottom: 0,
+              left: 0,
+              right: 0,
+            },
+            tabBarLabelStyle: {
+              fontSize: 12,
+              fontWeight: '600',
+              marginTop: 4,
+            },
+            tabBarItemStyle: {
+              paddingVertical: 4,
+            },
+            headerShown: false,
+          })}
+        >
+          <Tab.Screen 
+            name="Home" 
+            component={HomeTab}
+            options={{
+              title: 'Home',
+              tabBarLabel: 'Home',
+            }}
+          />
+          <Tab.Screen 
+            name="Rooms" 
+            component={RoomsTab}
+            options={{
+              title: 'Rooms',
+              tabBarLabel: 'Rooms',
+            }}
+          />
+        </Tab.Navigator>
+      </NavigationContainer>
+      
+      {/* Toast Notifications */}
+      <Toast
+        visible={showToast}
+        message={toastMessage}
+        onClose={handleCloseToast}
+        type={toastType}
+        duration={4000}
+      />
+    </>
+  );
+};
+
+// Wrapper to pass session data to NotificationProvider
+const NotificationWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { sessionId, username, loading } = useSession();
+  
+  return (
+    <NotificationProvider 
+      userId={!loading && sessionId ? sessionId.toString() : undefined}
+      displayName={!loading && username ? username : undefined}
+    >
+      {children}
+    </NotificationProvider>
+  );
+};
+
 const App: React.FC = () => {
   return (
     <SafeAreaView style={styles.appContainer}>
       <StatusBar barStyle="light-content" backgroundColor="#667eea" />
       <SessionProvider>
-        <NavigationContainer>
-          <Tab.Navigator
-            screenOptions={({ route }) => ({
-              tabBarIcon: ({ color, size, focused }) => (
-                <TabIcon 
-                  name={route.name} 
-                  color={color} 
-                  size={size} 
-                  focused={focused}
-                />
-              ),
-              tabBarActiveTintColor: '#667eea',
-              tabBarInactiveTintColor: '#9ca3af',
-              tabBarStyle: {
-                backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                borderTopWidth: 0,
-                paddingBottom: 8,
-                paddingTop: 8,
-                height: 70,
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: -4 },
-                shadowOpacity: 0.15,
-                shadowRadius: 12,
-                elevation: 12,
-                borderTopLeftRadius: 20,
-                borderTopRightRadius: 20,
-                position: 'absolute',
-                bottom: 0,
-                left: 0,
-                right: 0,
-              },
-              tabBarLabelStyle: {
-                fontSize: 12,
-                fontWeight: '600',
-                marginTop: 4,
-              },
-              tabBarItemStyle: {
-                paddingVertical: 4,
-              },
-              headerShown: false,
-            })}
-          >
-            <Tab.Screen 
-              name="Home" 
-              component={HomeTab}
-              options={{
-                title: 'Home',
-                tabBarLabel: 'Home',
-              }}
-            />
-            <Tab.Screen 
-              name="Rooms" 
-              component={RoomsTab}
-              options={{
-                title: 'Rooms',
-                tabBarLabel: 'Rooms',
-              }}
-            />
-          </Tab.Navigator>
-        </NavigationContainer>
+        <NotificationWrapper>
+          <AppContent />
+        </NotificationWrapper>
       </SessionProvider>
     </SafeAreaView>
   );
@@ -313,6 +376,21 @@ const styles = StyleSheet.create({
   },
   tabIcon: {
     textAlign: 'center',
+  },
+  statusContainer: {
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  statusItem: {
+    marginBottom: 8,
+  },
+  statusText: {
+    fontSize: 16,
+    color: 'rgba(255, 255, 255, 0.9)',
+    fontWeight: '600',
+    textShadowColor: 'rgba(0, 0, 0, 0.2)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
 });
 
