@@ -1,106 +1,99 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { SafeAreaView, StatusBar, StyleSheet, Text, View, Animated, Easing, ActivityIndicator, AppState, Image } from 'react-native';
+import { SafeAreaView, StatusBar, StyleSheet, Text, View, Animated, Easing, ActivityIndicator, Dimensions } from 'react-native';
 import AudioCallingScreen from './AudioCallingApp';
+import { SessionProvider, useSession } from './SessionContext';
 
 const Tab = createBottomTabNavigator();
+const { width } = Dimensions.get('window');
+
+// Custom Tab Icon Component
+const TabIcon: React.FC<{ 
+  name: string; 
+  color: string; 
+  size: number; 
+  focused: boolean;
+}> = ({ name, color, size, focused }) => {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (focused) {
+      Animated.spring(scaleAnim, {
+        toValue: 1.2,
+        useNativeDriver: true,
+        tension: 100,
+        friction: 8,
+      }).start();
+    } else {
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        useNativeDriver: true,
+        tension: 100,
+        friction: 8,
+      }).start();
+    }
+  }, [focused, scaleAnim]);
+
+  const getIcon = () => {
+    switch (name) {
+      case 'Home':
+        return '🏠';
+      case 'Rooms':
+        return '📞';
+      default:
+        return '🏠';
+    }
+  };
+
+  return (
+    <Animated.View 
+      style={[
+        styles.tabIconContainer,
+        { transform: [{ scale: scaleAnim }] }
+      ]}
+    >
+      <Text style={[styles.tabIcon, { color, fontSize: size }]}>
+        {getIcon()}
+      </Text>
+    </Animated.View>
+  );
+};
 
 // Home Tab Component
 const HomeTab: React.FC = () => {
   const rotation = useRef(new Animated.Value(0)).current;
-  const [sessionId, setSessionId] = useState<number>(0);
-  const [username, setUsername] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(true);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const { sessionId, username, loading } = useSession();
 
-  // Function to delete session from backend
-  const deleteSession = async (id: number) => {
-    try {
-      const response = await fetch(`http://192.168.1.28:3000/v1/sessions/${id}`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-      
-      if (response.ok) {
-        console.log('✅ Session deleted successfully');
-      } else {
-        console.error('❌ Failed to delete session');
-      }
-    } catch (error) {
-      console.error('❌ Error deleting session:', error);
-    }
-  };
-
-  // Fetch session from backend
+  // Animation effects
   useEffect(() => {
-    const fetchSession = async () => {
-      try {
-        const response = await fetch('http://192.168.1.28:3000/v1/sessions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        });
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
-        const session = await response.json();
-        setSessionId(session.id);
-        setUsername(session.username);
-      } catch (error) {
-        console.error('❌ Failed to fetch session:', error);
-        setSessionId(0); // Fallback
-        setUsername('Guest User'); // Fallback
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchSession();
-  }, []);
-
-  // Handle app state changes (app closing/backgrounding)
-  useEffect(() => {
-    const handleAppStateChange = (nextAppState: string) => {
-      if (nextAppState === 'background' || nextAppState === 'inactive') {
-        // App is going to background or becoming inactive
-        if (sessionId > 0) {
-          console.log('📱 App going to background, deleting session...');
-          deleteSession(sessionId);
-        }
-      }
-    };
-    const subscription = AppState.addEventListener('change', handleAppStateChange);
-    
-    // Cleanup function - delete session when component unmounts
-    return () => {
-      subscription?.remove();
-      if (sessionId > 0) {
-        console.log('🧹 Component unmounting, deleting session...');
-        deleteSession(sessionId);
-      }
-    };
-  }, [sessionId]);
-
-  // Animation effect
-  useEffect(() => {
-    rotation.setValue(0);
-    const loop = Animated.loop(
+    // Spinner rotation animation
+    const spinAnimation = Animated.loop(
       Animated.timing(rotation, {
         toValue: 1,
-        duration: 4000,
+        duration: 3000,
         easing: Easing.linear,
         useNativeDriver: true,
       })
     );
-    loop.start();
+
+    // Fade in animation
+    const fadeAnimation = Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 1000,
+      easing: Easing.out(Easing.ease),
+      useNativeDriver: true,
+    });
+
+    // Start animations
+    spinAnimation.start();
+    fadeAnimation.start();
+
     return () => {
-      loop.stop();
+      spinAnimation.stop();
     };
-  }, [rotation]);
+  }, [rotation, fadeAnim]);
 
   const spin = rotation.interpolate({
     inputRange: [0, 1],
@@ -108,23 +101,39 @@ const HomeTab: React.FC = () => {
   });
 
   return (
-    <View style={styles.centerContainer}>
-      <View style={styles.heroCircle}>
-        {loading ? (
-          <ActivityIndicator size="large" color="#6366f1" />
-        ) : (
-          <Animated.Image
-            source={require('./assets/images/spinner.png')}
-            style={[styles.spinner, { transform: [{ rotate: spin }] }]}
-          />
-        )}
-      </View>
-      <Text style={styles.title}>
-        {loading ? 'Please wait' : username}
-      </Text>
-      <Text style={styles.subtitle}>
-        {loading ? 'Loading...' : sessionId.toString()}
-      </Text>
+    <View style={styles.container}>
+      {/* Background Gradient */}
+      <View style={styles.backgroundGradient} />
+      
+      {/* Floating decorative elements */}
+      <View style={styles.floatingCircle1} />
+      <View style={styles.floatingCircle2} />
+      <View style={styles.floatingCircle3} />
+
+      <Animated.View 
+        style={[
+          styles.centerContainer,
+          { opacity: fadeAnim }
+        ]}
+      >
+        <View style={styles.heroCircle}>
+          {loading ? (
+            <ActivityIndicator size="large" color="#6366f1" />
+          ) : (
+            <Animated.Image
+              source={require('./assets/images/spinner.png')}
+              style={[styles.spinner, { transform: [{ rotate: spin }] }]}
+            />
+          )}
+        </View>
+        
+        <Text style={styles.title}>
+          {loading ? 'Please wait' : username}
+        </Text>
+        <Text style={styles.subtitle}>
+          {loading ? 'Loading...' : sessionId.toString()}
+        </Text>
+      </Animated.View>
     </View>
   );
 };
@@ -136,67 +145,125 @@ const RoomsTab: React.FC = () => {
 
 const App: React.FC = () => {
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#f5f5f5" />
-      <NavigationContainer>
-        <Tab.Navigator
-          screenOptions={{
-            tabBarActiveTintColor: '#4CAF50',
-            tabBarInactiveTintColor: '#9E9E9E',
-            tabBarStyle: {
-              backgroundColor: 'white',
-              borderTopWidth: 1,
-              borderTopColor: '#e0e0e0',
-              paddingBottom: 5,
-              paddingTop: 5,
-              height: 60,
-            },
-            headerStyle: {
-              backgroundColor: '#4CAF50',
-            },
-            headerTintColor: 'white',
-            headerTitleStyle: {
-              fontWeight: 'bold',
-            },
-          }}
-        >
-          <Tab.Screen 
-            name="Home" 
-            component={HomeTab}
-            options={{
-              title: 'Home',
-              tabBarIcon: ({ color, size }) => (
-                <Text style={{ fontSize: size, color }}>🏠</Text>
+    <SafeAreaView style={styles.appContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="#667eea" />
+      <SessionProvider>
+        <NavigationContainer>
+          <Tab.Navigator
+            screenOptions={({ route }) => ({
+              tabBarIcon: ({ color, size, focused }) => (
+                <TabIcon 
+                  name={route.name} 
+                  color={color} 
+                  size={size} 
+                  focused={focused}
+                />
               ),
-            }}
-          />
-          <Tab.Screen 
-            name="Rooms" 
-            component={RoomsTab}
-            options={{
-              title: 'Rooms',
-              tabBarIcon: ({ color, size }) => (
-                <Text style={{ fontSize: size, color }}>📞</Text>
-              ),
-            }}
-          />
-        </Tab.Navigator>
-      </NavigationContainer>
+              tabBarActiveTintColor: '#667eea',
+              tabBarInactiveTintColor: '#9ca3af',
+              tabBarStyle: {
+                backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                borderTopWidth: 0,
+                paddingBottom: 8,
+                paddingTop: 8,
+                height: 70,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: -4 },
+                shadowOpacity: 0.15,
+                shadowRadius: 12,
+                elevation: 12,
+                borderTopLeftRadius: 20,
+                borderTopRightRadius: 20,
+                position: 'absolute',
+                bottom: 0,
+                left: 0,
+                right: 0,
+              },
+              tabBarLabelStyle: {
+                fontSize: 12,
+                fontWeight: '600',
+                marginTop: 4,
+              },
+              tabBarItemStyle: {
+                paddingVertical: 4,
+              },
+              headerShown: false,
+            })}
+          >
+            <Tab.Screen 
+              name="Home" 
+              component={HomeTab}
+              options={{
+                title: 'Home',
+                tabBarLabel: 'Home',
+              }}
+            />
+            <Tab.Screen 
+              name="Rooms" 
+              component={RoomsTab}
+              options={{
+                title: 'Rooms',
+                tabBarLabel: 'Rooms',
+              }}
+            />
+          </Tab.Navigator>
+        </NavigationContainer>
+      </SessionProvider>
     </SafeAreaView>
   );
 };
 
 const CIRCLE_SIZE = 200;
 const styles = StyleSheet.create({
+  appContainer: {
+    flex: 1,
+  },
   container: {
     flex: 1,
+    backgroundColor: '#f8fafc',
+    position: 'relative',
+  },
+  backgroundGradient: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '100%',
+    backgroundColor: '#667eea',
+  },
+  floatingCircle1: {
+    position: 'absolute',
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    top: 80,
+    right: -30,
+  },
+  floatingCircle2: {
+    position: 'absolute',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: 'rgba(118, 75, 162, 0.15)',
+    top: 200,
+    left: -20,
+  },
+  floatingCircle3: {
+    position: 'absolute',
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    top: 350,
+    right: 40,
   },
   centerContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
-    backgroundColor: '#f5f5f5',
+    zIndex: 1,
   },
   heroCircle: {
     width: CIRCLE_SIZE,
@@ -204,30 +271,48 @@ const styles = StyleSheet.create({
     borderRadius: CIRCLE_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#EEF2FF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
-    marginBottom: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderWidth: 4,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    shadowColor: '#667eea',
+    shadowOpacity: 0.4,
+    shadowRadius: 25,
+    shadowOffset: { width: 0, height: 15 },
+    elevation: 15,
+    marginBottom: 40,
   },
   spinner: {
-    width: 150,
-    height: 150,
+    width: 140,
+    height: 140,
   },
   title: {
-    fontSize: 24,
+    fontSize: 32,
     fontWeight: 'bold',
-    marginBottom: 6,
-    color: '#333',
+    marginBottom: 12,
+    color: 'white',
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
   },
   subtitle: {
-    fontSize: 16,
-    opacity: 0.8,
-    color: '#666',
+    fontSize: 20,
+    opacity: 0.9,
+    color: 'rgba(255, 255, 255, 0.9)',
+    textAlign: 'center',
+    fontWeight: '600',
+    textShadowColor: 'rgba(0, 0, 0, 0.2)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  // Tab Icon Styles
+  tabIconContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  tabIcon: {
+    textAlign: 'center',
   },
 });
 
