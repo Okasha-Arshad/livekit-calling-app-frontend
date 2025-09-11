@@ -5,18 +5,25 @@ interface SessionContextValue {
   sessionId: number;
   username: string;
   loading: boolean;
+  setPermissionDialogActive: (active: boolean) => void;
 }
 
-const SessionContext = createContext<SessionContextValue>({ sessionId: 0, username: '', loading: true });
+const SessionContext = createContext<SessionContextValue>({ 
+  sessionId: 0, 
+  username: '', 
+  loading: true, 
+  setPermissionDialogActive: () => {} 
+});
 
 export const useSession = (): SessionContextValue => useContext(SessionContext);
 
-const BACKEND_BASE_URL = 'http://192.168.18.19:3000';
+const BACKEND_BASE_URL = 'http://10.10.20.61:3000';
 
 export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessionId, setSessionId] = useState<number>(0);
   const [username, setUsername] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
+  const [isPermissionDialogActive, setIsPermissionDialogActive] = useState<boolean>(false);
 
   const deleteSession = async (id: number) => {
     try {
@@ -89,17 +96,28 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     const handleAppStateChange = (nextAppState: string) => {
       if (nextAppState === 'background' && sessionId > 0) {
-        deleteSession(sessionId);
+        // Only delete session if we're not in the middle of a permission request
+        if (!isPermissionDialogActive) {
+          deleteSession(sessionId);
+        }
+        // If permission dialog is active, we'll skip deletion
+        // The session will be cleaned up when the user actually backgrounds the app later
       }
     };
+    
     const subscription = AppState.addEventListener('change', handleAppStateChange);
     return () => {
       subscription?.remove();
     };
-  }, [sessionId]);
+  }, [sessionId, isPermissionDialogActive]);
 
   return (
-    <SessionContext.Provider value={{ sessionId, username, loading }}>
+    <SessionContext.Provider value={{ 
+      sessionId, 
+      username, 
+      loading, 
+      setPermissionDialogActive: setIsPermissionDialogActive 
+    }}>
       {children}
     </SessionContext.Provider>
   );

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, DataPacket_Kind } from 'livekit-client';
 
-const BACKEND_BASE_URL = 'http://192.168.18.19:3000';
+const BACKEND_BASE_URL = 'http://10.10.20.61:3000';
 
 interface NotificationContextValue {
   isConnectedToLobby: boolean;
