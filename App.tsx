@@ -156,18 +156,24 @@ const AppContent: React.FC = () => {
 
   // Handle new session notifications
   useEffect(() => {
-          if (newSessionNotification) {
-        if (newSessionNotification.type === 'new_session') {
+    if (newSessionNotification) {
+      if (newSessionNotification.type === 'new_session') {
+        // Don't show notification for the current user joining
+        if (newSessionNotification.data.sessionId !== sessionId?.toString()) {
           setToastMessage(`${newSessionNotification.data.username} just joined the app!`);
           setToastType('success');
           setShowToast(true);
-        } else if (newSessionNotification.type === 'session_deleted') {
+        }
+      } else if (newSessionNotification.type === 'session_deleted') {
+        // Don't show notification for the current user's session being deleted
+        if (newSessionNotification.data.sessionId !== sessionId?.toString()) {
           setToastMessage(`${newSessionNotification.data.username} left the app`);
           setToastType('warning');
           setShowToast(true);
         }
       }
-  }, [newSessionNotification]);
+    }
+  }, [newSessionNotification, sessionId]);
 
   const handleCloseToast = () => {
     setShowToast(false);

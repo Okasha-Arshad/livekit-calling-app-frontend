@@ -24,7 +24,7 @@ import { useSession } from './SessionContext';
 import { useNotifications } from './NotificationService';
 
 // Your backend URL where you generate JWT tokens
-const BACKEND_URL = 'http://192.168.18.19:3000';
+const BACKEND_URL = 'http://10.10.20.61:3000';
 const LIVEKIT_URL = 'wss://qluworld-sample-wb8oiabf.livekit.cloud';
 
 type User = { id: string; name: string; online: boolean };
@@ -37,7 +37,7 @@ interface AudioCallInterfaceProps {
 }
 
 const AudioCallingScreen: React.FC = () => {
-  const { sessionId, username, loading: sessionLoading } = useSession();
+  const { sessionId, username, loading: sessionLoading, setPermissionDialogActive } = useSession();
   const { newSessionNotification } = useNotifications();
   const [token, setToken] = useState<string>('');
   const [connected, setConnected] = useState<boolean>(false);
@@ -244,6 +244,9 @@ const AudioCallingScreen: React.FC = () => {
   const requestMicrophonePermission = async (): Promise<boolean> => {
     if (Platform.OS === 'android') {
       try {
+        // Signal that permission dialog is about to show
+        setPermissionDialogActive(true);
+        
         const granted = await PermissionsAndroid.request(
           PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
           {
@@ -255,9 +258,15 @@ const AudioCallingScreen: React.FC = () => {
             buttonPositive: 'OK',
           },
         );
+        
+        // Signal that permission dialog is closed
+        setPermissionDialogActive(false);
+        
         return granted === PermissionsAndroid.RESULTS.GRANTED;
       } catch (err) {
         console.warn(err);
+        // Make sure to reset the flag even if there's an error
+        setPermissionDialogActive(false);
         return false;
       }
     }
