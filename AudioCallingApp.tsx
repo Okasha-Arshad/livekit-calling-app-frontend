@@ -22,9 +22,11 @@ import {
 import { Track } from 'livekit-client';
 import { useSession } from './SessionContext';
 import { useNotifications } from './NotificationService';
+import { useBackgroundCall } from './BackgroundCallService';
+import { useCallControl } from './CallControlContext';
 
 // Your backend URL where you generate JWT tokens
-const BACKEND_URL = 'http://10.10.20.61:3000';
+const BACKEND_URL = 'https://7a6b062e77b1.ngrok-free.app';
 const LIVEKIT_URL = 'wss://qluworld-sample-wb8oiabf.livekit.cloud';
 
 type User = { id: string; name: string; online: boolean };
@@ -39,6 +41,13 @@ interface AudioCallInterfaceProps {
 const AudioCallingScreen: React.FC = () => {
   const { sessionId, username, loading: sessionLoading, setPermissionDialogActive } = useSession();
   const { newSessionNotification } = useNotifications();
+  const { 
+    isCallActive: isBackgroundCallActive, 
+    startCall: startBackgroundCall, 
+    endCall: endBackgroundCall,
+    isInitialized: isCallKeepInitialized 
+  } = useBackgroundCall();
+  const { endCallRef } = useCallControl();
   const [token, setToken] = useState<string>('');
   const [connected, setConnected] = useState<boolean>(false);
   const [activeRoom, setActiveRoom] = useState<string>('');
@@ -184,6 +193,11 @@ const AudioCallingScreen: React.FC = () => {
     }
   }, [currentUser, selectedUser]);
 
+  // Register the leaveCall function with the call control context
+  useEffect(() => {
+    endCallRef.current = leaveCall;
+  }, [endCallRef]);
+
   function getInitials(name: string) {
     return name.substring(0, 2).toUpperCase() || 'U';
   }
@@ -314,16 +328,29 @@ const AudioCallingScreen: React.FC = () => {
       return;
     }
 
+    // First get the token and prepare for connection
     const generatedToken = await generateToken(roomName);
     if (generatedToken) {
       setToken(generatedToken);
       setActiveRoom(roomName);
       setConnected(true);
+      
+      // If CallKeep is available, also start the background call for system UI
+      if (isCallKeepInitialized) {
+        try {
+          await startBackgroundCall(roomName, username || 'Guest', roomName);
+          console.log('✅ Background call started alongside LiveKit connection');
+        } catch (error) {
+          console.error('⚠️ Failed to start background call, but LiveKit connection is active:', error);
+        }
+      }
     }
   };
 
   // Leave the call
   const leaveCall = (): void => {
+    console.log('📞 Leaving call - disconnecting from both LiveKit and background service');
+    
     // Remove current user from their seat
     if (currentUser) {
       setRooms(prevRooms => {
@@ -339,12 +366,18 @@ const AudioCallingScreen: React.FC = () => {
       });
     }
 
+    // Disconnect from LiveKit first
     setToken('');
     setActiveRoom('');
     setConnected(false);
+    
+    // Then end background call
+    if (isBackgroundCallActive) {
+      endBackgroundCall();
+    }
   };
 
-  if (connected) {
+  if (connected || isBackgroundCallActive) {
     return (
       <LiveKitRoom
         serverUrl={LIVEKIT_URL}

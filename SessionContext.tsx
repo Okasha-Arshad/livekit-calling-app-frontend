@@ -17,7 +17,7 @@ const SessionContext = createContext<SessionContextValue>({
 
 export const useSession = (): SessionContextValue => useContext(SessionContext);
 
-const BACKEND_BASE_URL = 'http://10.10.20.61:3000';
+const BACKEND_BASE_URL = 'https://7a6b062e77b1.ngrok-free.app';
 
 export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessionId, setSessionId] = useState<number>(0);

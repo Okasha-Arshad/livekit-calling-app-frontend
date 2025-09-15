@@ -5,6 +5,9 @@ import { SafeAreaView, StatusBar, StyleSheet, Text, View, Animated, Easing, Acti
 import AudioCallingScreen from './AudioCallingApp';
 import { SessionProvider, useSession } from './SessionContext';
 import { NotificationProvider, useNotifications } from './NotificationService';
+import { BackgroundCallProvider, useBackgroundCall } from './BackgroundCallService';
+import { CallControlProvider, useCallControl } from './CallControlContext';
+import BackgroundCallOverlay from './BackgroundCallOverlay';
 import Toast from './Toast';
 
 const Tab = createBottomTabNavigator();
@@ -150,9 +153,12 @@ const RoomsTab: React.FC = () => {
 const AppContent: React.FC = () => {
   const { sessionId, username, loading } = useSession();
   const { newSessionNotification, clearNotification } = useNotifications();
+  const { isCallActive, currentCallId } = useBackgroundCall();
+  const { endCallRef } = useCallControl();
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<'success' | 'info' | 'warning' | 'error'>('success');
+  const [callDuration, setCallDuration] = useState(0);
 
   // Handle new session notifications
   useEffect(() => {
@@ -178,6 +184,40 @@ const AppContent: React.FC = () => {
   const handleCloseToast = () => {
     setShowToast(false);
     clearNotification();
+  };
+
+  // Handle call duration timer
+  useEffect(() => {
+    let timer: any;
+    if (isCallActive) {
+      timer = setInterval(() => {
+        setCallDuration(prev => prev + 1);
+      }, 1000);
+    } else {
+      setCallDuration(0);
+    }
+    
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [isCallActive]);
+
+  const handleReturnToCall = () => {
+    // Navigate to the Rooms tab where the call is active
+    // This would be handled by your navigation logic
+    console.log('📞 Returning to call');
+  };
+
+  const handleEndCallFromOverlay = () => {
+    console.log('📞 End call requested from overlay');
+    setCallDuration(0);
+    
+    // Call the registered end call function from AudioCallingApp
+    if (endCallRef.current) {
+      endCallRef.current();
+    } else {
+      console.warn('⚠️ No end call function registered');
+    }
   };
 
   return (
@@ -243,6 +283,15 @@ const AppContent: React.FC = () => {
         </Tab.Navigator>
       </NavigationContainer>
       
+      {/* Background Call Overlay */}
+      <BackgroundCallOverlay
+        visible={isCallActive}
+        roomName={currentCallId ? `Room ${currentCallId.slice(0, 8)}` : 'Audio Call'}
+        duration={callDuration}
+        onReturnToCall={handleReturnToCall}
+        onEndCall={handleEndCallFromOverlay}
+      />
+
       {/* Toast Notifications */}
       <Toast
         visible={showToast}
@@ -255,16 +304,48 @@ const AppContent: React.FC = () => {
   );
 };
 
-// Wrapper to pass session data to NotificationProvider
-const NotificationWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+// Wrapper to pass session data to NotificationProvider and BackgroundCallProvider
+const ServicesWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { sessionId, username, loading } = useSession();
+  
+  const handleIncomingCall = (callInfo: any) => {
+    console.log('📞 Incoming call received:', callInfo);
+    // This would typically navigate to the call screen or show incoming call UI
+    // For now we'll just log it
+  };
+
+  const handleCallAccepted = (callInfo: any) => {
+    console.log('✅ Call accepted via system UI:', callInfo);
+    // When user accepts call from system UI, we need to join the LiveKit room
+    // This would trigger the room joining logic in AudioCallingApp
+  };
+
+  const handleCallRejected = (callInfo: any) => {
+    console.log('❌ Call rejected via system UI:', callInfo);
+    // Handle call rejection
+  };
+
+  const handleCallEnded = () => {
+    console.log('📞 Call ended via system UI');
+    // This is called when the system call UI ends the call
+    // The main app will handle LiveKit disconnection
+  };
   
   return (
     <NotificationProvider 
       userId={!loading && sessionId ? sessionId.toString() : undefined}
       displayName={!loading && username ? username : undefined}
     >
-      {children}
+      <BackgroundCallProvider
+        onIncomingCall={handleIncomingCall}
+        onCallAccepted={handleCallAccepted}
+        onCallRejected={handleCallRejected}
+        onCallEnded={handleCallEnded}
+      >
+        <CallControlProvider>
+          {children}
+        </CallControlProvider>
+      </BackgroundCallProvider>
     </NotificationProvider>
   );
 };
@@ -274,9 +355,9 @@ const App: React.FC = () => {
     <SafeAreaView style={styles.appContainer}>
       <StatusBar barStyle="light-content" backgroundColor="#667eea" />
       <SessionProvider>
-        <NotificationWrapper>
+        <ServicesWrapper>
           <AppContent />
-        </NotificationWrapper>
+        </ServicesWrapper>
       </SessionProvider>
     </SafeAreaView>
   );
